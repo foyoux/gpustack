@@ -42,6 +42,7 @@ from gpustack.api.exceptions import (
 )
 from gpustack.schemas.workers import PD_CONFIGURED_KV_CONDUCTOR, Worker
 from gpustack.schemas.model_revisions import PDExecutionConfig
+from gpustack.policies.gpu_allocation import load_gpu_scope
 from gpustack.schemas.clusters import Cluster
 from gpustack.schemas.inference_backend import is_built_in_backend
 from gpustack.api.tenant import (
@@ -1474,6 +1475,7 @@ async def create_model_instance(
         ):
             raise InvalidException(message=f"{field} must match the parent model")
         setattr(model_instance_in, field, value)
+    await _assert_placement_in_gpu_scope(session, ctx, parent, model_instance_in)
     if (
         get_model_instance_workloads(model_instance_in) is not None
         or model_instance_legacy_stop(model_instance_in) is not None
@@ -1505,6 +1507,66 @@ async def create_model_instance(
             message=f"Failed to create model instance: {e}"
         )
     return model_instance
+
+
+def _placement_bindings(instance) -> List[tuple]:
+    """``(worker_id, gpu_type, gpu_indexes)`` of the main and every subordinate."""
+    bindings = [(instance.worker_id, instance.gpu_type, instance.gpu_indexes)]
+    distributed = getattr(instance, "distributed_servers", None)
+    for sub in (distributed.subordinate_workers if distributed else None) or []:
+        bindings.append((sub.worker_id, sub.gpu_type, sub.gpu_indexes))
+    return [b for b in bindings if b[0] is not None]
+
+
+def _placement_changed(stored: ModelInstance, update) -> bool:
+    def normalized(instance):
+        return sorted(
+            (w, t or "", tuple(sorted(i or [])))
+            for w, t, i in _placement_bindings(instance)
+        )
+
+    return normalized(stored) != normalized(update)
+
+
+async def _assert_placement_in_gpu_scope(session, ctx, model, instance_in) -> None:
+    """Reject a client-written placement on cards outside the model's scope.
+
+    The scheduler enforces GPU allocations for every placement it makes; this
+    closes the API paths that write ``worker_id`` / ``gpu_indexes`` /
+    subordinate bindings directly. Workers reporting on their own instances
+    (system principals) are exempt: they read back placements the scheduler
+    already admitted.
+    """
+    if ctx.user is not None and ctx.user.kind == PrincipalType.SYSTEM:
+        return
+    bindings = _placement_bindings(instance_in)
+    if not bindings:
+        return
+    scope = await load_gpu_scope(
+        session,
+        getattr(model, "cluster_id", None),
+        getattr(model, "owner_principal_id", None),
+    )
+    for worker_id, gpu_type, gpu_indexes in bindings:
+        worker = await Worker.one_by_id(session, worker_id)
+        if worker is None or worker.cluster_id != getattr(model, "cluster_id", None):
+            raise BadRequestException(
+                message=f"Worker {worker_id} does not belong to the model's cluster"
+            )
+        if not scope.restricted:
+            continue
+        denied = (
+            scope.disallowed_indexes(worker, gpu_type, gpu_indexes)
+            if gpu_indexes
+            else ([] if scope.has_devices_on(worker) else ["*"])
+        )
+        if denied:
+            raise BadRequestException(
+                message=(
+                    f"GPUs {denied} of worker {worker.name} are not available to "
+                    "the model's organization"
+                )
+            )
 
 
 def _validate_local_devices(
@@ -2559,6 +2621,13 @@ async def _update_model_instance(session, ctx, id, model_instance_in):
             legacy=legacy,
             reporting_worker_id=getattr(reporting_worker, "id", None),
         )
+        if _placement_changed(model_instance, model_instance_in):
+            scope_model = model or await Model.one_by_id(
+                session, model_instance.model_id
+            )
+            await _assert_placement_in_gpu_scope(
+                session, ctx, scope_model or model_instance, model_instance_in
+            )
         if model_instance.group_id and _snapshot_requests_launch(
             model_instance, model_instance_in
         ):

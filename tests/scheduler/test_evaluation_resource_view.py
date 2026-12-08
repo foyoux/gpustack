@@ -41,6 +41,13 @@ def mock_evaluation_inventory(monkeypatch, workers):
     monkeypatch.setattr(evaluator, "evaluate_cache", {})
     monkeypatch.setattr(evaluator, "evaluate_model_limiter", evaluator.AsyncLimiter(10))
 
+from tests.utils.gpu_devices import stub_unpartitioned_clusters
+
+
+@pytest.fixture(autouse=True)
+def _unpartitioned_clusters(monkeypatch):
+    stub_unpartitioned_clusters(monkeypatch)
+
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("use_defaults", [False, True])

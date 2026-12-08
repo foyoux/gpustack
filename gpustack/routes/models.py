@@ -205,6 +205,10 @@ from gpustack.utils.export_limits import attachment_headers, sanitize_filename
 from gpustack.utils.convert import safe_int
 from gpustack.utils.gpu import parse_gpu_id
 from gpustack.utils.inference_backend import load_model_backend_families
+from gpustack.policies.gpu_allocation import (
+    load_gpu_scope,
+    principal_has_allocation,
+)
 from gpustack.routes.model_common import (
     ModelStateFilterEnum,
     build_category_conditions,
@@ -1029,6 +1033,11 @@ async def validate_model_in(
             effective,
             cluster_id=cluster_id,
             stored=stored,
+            owner_principal_id=(
+                owner_principal_id
+                if owner_principal_id is not None
+                else getattr(stored, "owner_principal_id", None)
+            ),
             model_backend=(
                 family
                 if family in (BackendEnum.VLLM, BackendEnum.SGLANG)
@@ -1386,6 +1395,7 @@ async def validate_gpu_ids(  # noqa: C901
     cluster_id: Optional[int] = None,
     stored: Optional[Model] = None,
     model_backend: Optional[str] = None,
+    owner_principal_id: Optional[int] = None,
 ):
     effective_cluster_id = (
         cluster_id if cluster_id is not None else getattr(model_in, "cluster_id", None)
@@ -1435,6 +1445,14 @@ async def validate_gpu_ids(  # noqa: C901
             message="The vox-box backend is restricted to execution on a single NVIDIA GPU."
         )
 
+    # Manual selection is held to the same cards the scheduler may place the
+    # owner on; without an owner (no deployment context) there is no scope.
+    gpu_scope = (
+        await load_gpu_scope(session, effective_cluster_id, owner_principal_id)
+        if gpu_ids and effective_cluster_id is not None and owner_principal_id
+        else None
+    )
+
     worker_name_set = set()
     for gpu_id in gpu_ids:
         is_valid, matched = parse_gpu_id(gpu_id)
@@ -1455,6 +1473,12 @@ async def validate_gpu_ids(  # noqa: C901
         )
         if not worker:
             raise BadRequestException(message=f"Worker {worker_name} not found")
+        if gpu_scope is not None and gpu_scope.disallowed_indexes(
+            worker, matched.get("device"), [gpu_index]
+        ):
+            raise BadRequestException(
+                message=f"GPU {gpu_id} is not available to the current organization."
+            )
 
         gpu = (
             next(
@@ -1522,9 +1546,15 @@ async def assert_cluster_belongs_to_org(
     cluster_id: Optional[int],
     owner_principal_id: int,
     cluster: Optional[Cluster] = None,
+    *,
+    allow_gpu_allocation: bool = False,
 ):
     """Ensure a chosen cluster is visible to the caller and owned by the
     given Org.
+
+    With ``allow_gpu_allocation``, a cluster on which the Org holds GPU
+    allocations also qualifies: the Org deploys onto the cards granted to it
+    there, and the scheduler keeps it on them.
 
     A model runs on infrastructure owned by its Org, so its cluster must
     belong to that Org — otherwise a tenant could target the platform's
@@ -1544,7 +1574,10 @@ async def assert_cluster_belongs_to_org(
     assert_cluster_visible(ctx, cluster, not_found_message=not_found)
     if cluster.deleted_at is not None:
         raise NotFoundException(message=not_found)
-    if cluster.owner_principal_id != owner_principal_id:
+    if cluster.owner_principal_id != owner_principal_id and not (
+        allow_gpu_allocation
+        and await principal_has_allocation(session, cluster.id, owner_principal_id)
+    ):
         raise ForbiddenException(
             message="The selected cluster does not belong to the current organization."
         )
@@ -2133,7 +2166,12 @@ async def _check_model_create(
     # the cluster, so the ownership check is trivially satisfied and this
     # mainly rejects a missing/deleted or non-visible cluster_id.
     await assert_cluster_belongs_to_org(
-        ctx, session, model_in.cluster_id, target_org_id, cluster=cluster
+        ctx,
+        session,
+        model_in.cluster_id,
+        target_org_id,
+        cluster=cluster,
+        allow_gpu_allocation=True,
     )
     await _assert_model_name_available(session, model_in, target_org_id)
     validation = {"plan_verified": True} if plan is not None else {}
@@ -2980,7 +3018,12 @@ async def import_models(
     # A request that forces no cluster has nothing to check here; the clusters
     # the entries name are resolved against the Org's own, below.
     await assert_cluster_belongs_to_org(
-        ctx, session, import_in.cluster_id, target_org_id, cluster=cluster
+        ctx,
+        session,
+        import_in.cluster_id,
+        target_org_id,
+        cluster=cluster,
+        allow_gpu_allocation=True,
     )
 
     clusters = await _org_cluster_maps(session, target_org_id)
@@ -3696,8 +3739,13 @@ async def _apply_model_update(
     # Block re-pointing a model at another Org's (e.g. the Default org's
     # shared) or a non-visible cluster: its cluster must stay owned by the
     # model's Org.
+    # Cards allocated to the Org on a cluster count as belonging to it.
     await assert_cluster_belongs_to_org(
-        ctx, session, model_in.cluster_id, model.owner_principal_id
+        ctx,
+        session,
+        model_in.cluster_id,
+        model.owner_principal_id,
+        allow_gpu_allocation=True,
     )
     _validate_categories_update(model_in, model)
     _validate_scaling_schedule_update(model_in, model)

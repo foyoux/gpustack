@@ -53,6 +53,8 @@ from gpustack.policies.worker_filters.local_path_filter import (
     cached_path_diagnostics,
     reuse_path_checks,
 )
+from gpustack.policies.worker_filters.label_matching_filter import LabelMatchingFilter
+from gpustack.policies.gpu_allocation import load_model_gpu_scope
 from gpustack import envs
 from gpustack.routes.models import validate_model_in
 from gpustack.policies.utils import _CACHED_ESTIMATE_VRAM
@@ -385,6 +387,28 @@ def make_hashable_key(
     return hashlib.md5(key_data.encode()).hexdigest()
 
 
+async def workers_in_gpu_scope(
+    session: AsyncSession, model: ModelSpec, workers: List[Worker]
+) -> List[Worker]:
+    """Workers of the spec's cluster, trimmed to its organization's cards.
+
+    Workers of other clusters pass through untouched; the cluster filter
+    drops them later, and the allocation picture loaded here is the spec's
+    own cluster's only.
+    """
+    cluster_id = getattr(model, "cluster_id", None)
+    if cluster_id is None:
+        return workers
+    scope = await load_model_gpu_scope(session, model)
+    if not scope.restricted:
+        return workers
+    return [
+        scope.trim(w) if w.cluster_id == cluster_id else w
+        for w in workers
+        if w.cluster_id != cluster_id or scope.has_devices_on(w)
+    ]
+
+
 async def visible_cache_service(
     session: AsyncSession, model: ModelSpec, *, cache_service_id: Optional[int] = None
 ) -> Optional[CacheService]:
@@ -546,6 +570,10 @@ async def evaluate_model_with_cache(
     # whole request down instead of reporting the one spec it belongs to.
     prepared = model
     try:
+        # Trimmed before anything reads them: the catalog spec lookup and the
+        # cache key see only the cards the spec's organization may use, so a
+        # verdict never reflects, nor is shared across, another org's cards.
+        workers = await workers_in_gpu_scope(session, model, workers)
         if families_by_owner is None:
             families_by_owner = await scheduler.resolve_scheduling_backend_families(
                 session, model_instances, target=model
