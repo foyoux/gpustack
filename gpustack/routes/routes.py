@@ -18,6 +18,7 @@ from gpustack.routes import (
     debug,
     draft_models,
     gpu_devices,
+    gpu_allocations,
     gpu_instance_ssh_public_keys,
     gpu_instance_templates,
     inference_backend,
@@ -520,6 +521,11 @@ admin_routers = [
         'tags': ['Benchmark Archive Capacity'],
     },
     {"router": users.router, "prefix": "/users", "tags": ["Users"]},
+    {
+        "router": gpu_allocations.router,
+        "prefix": "/gpu-allocations",
+        "tags": ["GPU Allocations"],
+    },
     {
         "router": organizations.router,
         "prefix": "/organizations",

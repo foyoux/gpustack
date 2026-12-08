@@ -53,6 +53,7 @@ from gpustack.config.config import Config
 from gpustack.schemas.config import GatewayModeEnum
 from gpustack.config import registration
 from gpustack.server.pd.mode_catalog import load_pd_modes
+from gpustack.server.gpu_allocations import GPUAllocationController
 from gpustack.utils.observation import mark_observation_start
 from gpustack.server.controllers import (
     CacheServiceController,
@@ -557,6 +558,8 @@ class Server:
         tasks.append(asyncio.create_task(cache_service_controller.start()))
 
         tasks.append(asyncio.create_task(VideoCategoryReconciler().start()))
+        gpu_allocation_controller = GPUAllocationController()
+        tasks.append(asyncio.create_task(gpu_allocation_controller.start()))
 
         logger.debug("Controllers started.")
         return tasks
