@@ -196,6 +196,10 @@ from gpustack.schemas.cluster_access import (
     ClusterAccess,
     ClusterAccessPublic,
 )
+from gpustack.schemas.gpu_allocations import (
+    GPUAllocation,
+    GPUAllocationPublic,
+)
 from gpustack.schemas.links import ModelRoutePrincipalLink  # noqa: F401
 from gpustack.schemas.gpu_instance_persistent_volume_types import (
     GPUInstancePersistentVolumeType,
@@ -405,6 +409,8 @@ __all__ = [
     "UserGroupMembershipPublic",
     "ClusterAccess",
     "ClusterAccessPublic",
+    "GPUAllocation",
+    "GPUAllocationPublic",
     "GPUInstancePersistentVolumeType",
     "GPUInstancePersistentVolumeTypeListParams",
     "GPUInstancePersistentVolumeTypeCreate",
