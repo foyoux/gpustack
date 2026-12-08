@@ -82,7 +82,7 @@ from gpustack.policies.worker_filters.pd_mode_filter import PDModeRuntimeFilter
 from gpustack.policies.worker_filters.cluster_filter import ClusterFilter
 from gpustack.policies.worker_filters.gather_floor_filter import GatherFloorFilter
 from gpustack.policies.worker_filters.gpu_allocation_filter import (
-    GPUAllocationFilter,
+    with_gpu_allocation_filter,
 )
 from gpustack.policies.gpu_allocation import (
     GPUScope,
@@ -1753,33 +1753,8 @@ def placement_worker_filters(
     *,
     backend_family: Optional[str] = None,
     cpu_only: bool = False,
-    gpu_scope: Optional[GPUScope] = None,
 ):
-    """Use the appropriate worker filters for live placement and estimates.
-
-    Every chain starts with the cluster filter, and the GPU allocation filter
-    follows it so that, on a partitioned cluster, the rest of the chain sees
-    only the cards the model's organization may use.
-    """
-    filters = _placement_filter_chain(
-        model,
-        role,
-        require_managed_worker,
-        backend_family=backend_family,
-        cpu_only=cpu_only,
-    )
-    filters.insert(1, GPUAllocationFilter(model, scope=gpu_scope))
-    return filters
-
-
-def _placement_filter_chain(
-    model,
-    role,
-    require_managed_worker: bool = False,
-    *,
-    backend_family: Optional[str] = None,
-    cpu_only: bool = False,
-):
+    """Use the appropriate worker filters for live placement and estimates."""
     family = (
         backend_family
         if backend_family is not None
@@ -1947,13 +1922,16 @@ async def find_candidate(
 
     # Filter workers.
     gpu_scope = await load_model_gpu_scope(session, model)
-    filters = placement_worker_filters(
+    filters = await with_gpu_allocation_filter(
         model,
-        role,
-        require_managed,
-        backend_family=backend_family,
-        cpu_only=cpu_only,
-        gpu_scope=gpu_scope,
+        placement_worker_filters(
+            model,
+            role,
+            require_managed,
+            backend_family=backend_family,
+            cpu_only=cpu_only,
+        ),
+        scope=gpu_scope,
     )
     if floor is not None:
         # Last, so its message names the workers the cheaper filters left --

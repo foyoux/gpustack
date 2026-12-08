@@ -37,6 +37,9 @@ from gpustack.policies.utils import (
     group_workers_by_gpu_memory_size,
     worker_largest_gpu_memory,
 )
+from gpustack.policies.worker_filters.gpu_allocation_filter import (
+    with_gpu_allocation_filter,
+)
 from gpustack.schemas.models import (
     Model,
     RoleNameEnum,
@@ -1234,15 +1237,18 @@ class GroupCapacity:
 
         from gpustack.scheduler.scheduler import placement_worker_filters
 
-        chain = WorkerFilterChain(
-            placement_worker_filters(
-                model, role, backend_family=family, cpu_only=cpu_only
-            )
-        )
         platform_workers, platform_messages = filter_pd_artifact_workers(
             self._model, role, list(self._workers.values())
         )
         try:
+            chain = WorkerFilterChain(
+                await with_gpu_allocation_filter(
+                    model,
+                    placement_worker_filters(
+                        model, role, backend_family=family, cpu_only=cpu_only
+                    ),
+                )
+            )
             # The second half of that tuple is why a worker is not here, in
             # the filters' own words, and it is carried rather than dropped. It
             # is the same text `find_candidate` prints on the single-instance path
