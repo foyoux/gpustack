@@ -84,3 +84,22 @@ def _disable_live_remote_safetensors_probes():
         side_effect=_local_only_read,
     ):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _no_gpu_allocation_holders():
+    """Clusters have no GPU allocation holders unless a test says otherwise.
+
+    Resolving a cluster service account's context reads the holders of its
+    cluster; most tests run on stub sessions or databases without that table.
+    Tests of shared clusters patch ``load_gpu_allocation_holders`` themselves.
+    """
+
+    async def no_holders(cluster_id, session=None):
+        return set()
+
+    # Not `monkeypatch`: requesting it here would create it before every
+    # test's own fixtures, and it would then undo their patches after those
+    # fixtures had already restored the originals.
+    with patch("gpustack.api.tenant.load_gpu_allocation_holders", no_holders):
+        yield
