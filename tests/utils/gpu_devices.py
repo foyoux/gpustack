@@ -61,9 +61,10 @@ def stub_unpartitioned_clusters(monkeypatch) -> None:
         return False
 
     monkeypatch.setattr(gpu_allocation, "load_gpu_scope", _scope)
-    monkeypatch.setattr(GPUAllocationFilter, "_get_scope", _filter_scope)
-    for module in ("gpustack.routes.models", "gpustack.routes.model_instances"):
-        monkeypatch.setattr(f"{module}.load_gpu_scope", _scope)
+    monkeypatch.setattr(GPUAllocationFilter, "get_scope", _filter_scope)
+    # model_instances reaches the scope through load_model_gpu_scope, which
+    # calls the patched gpu_allocation.load_gpu_scope.
+    monkeypatch.setattr("gpustack.routes.models.load_gpu_scope", _scope)
     monkeypatch.setattr(
         "gpustack.routes.models.principal_has_allocation", _no_allocation
     )

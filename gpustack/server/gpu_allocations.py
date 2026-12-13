@@ -73,13 +73,6 @@ def _worker_devices(worker: Worker) -> List[GPUDeviceStatus]:
     return list((worker.status.gpu_devices if worker.status else None) or [])
 
 
-def _cards_of(worker: Worker) -> Dict[Tuple[str, int], _Card]:
-    cards: Dict[Tuple[str, int], _Card] = {}
-    for gpu in _worker_devices(worker):
-        cards.setdefault(card_key(gpu), _Card(worker=worker)).devices.append(gpu)
-    return cards
-
-
 async def _load_org(session: AsyncSession, organization_id: int) -> Principal:
     org = await Principal.one_by_id(session, organization_id)
     if org is None or org.deleted_at is not None or org.kind != PrincipalType.ORG:
@@ -138,12 +131,11 @@ async def _lock_workers(
 
 def _units_of(worker: Worker, whole_card: bool) -> Dict[Tuple[str, Any], _Card]:
     """The units a worker's devices are allocated in: cards, or single devices."""
-    if whole_card:
-        return dict(_cards_of(worker))
-    return {
-        ((gpu.type or ""), device_key(gpu)): _Card(worker=worker, devices=[gpu])
-        for gpu in _worker_devices(worker)
-    }
+    units: Dict[Tuple[str, Any], _Card] = {}
+    for gpu in _worker_devices(worker):
+        key = _unit_key(gpu, whole_card)
+        units.setdefault(key, _Card(worker=worker)).devices.append(gpu)
+    return units
 
 
 def _unit_key(gpu: GPUDeviceStatus, whole_card: bool) -> Tuple[str, Any]:

@@ -230,13 +230,11 @@ class Scheduler:
             await self._enqueue_pending_instances()
 
         try:
-            async for event in GPUAllocation.subscribe(
+            async for _event in GPUAllocation.subscribe(
                 source="scheduler_gpu_allocations",
                 event_types={EventType.CREATED, EventType.DELETED},
                 replay_existing=False,
             ):
-                if event.type not in (EventType.CREATED, EventType.DELETED):
-                    continue
                 if rescan is None or rescan.done():
                     rescan = asyncio.create_task(_debounced())
         except Exception as e:
@@ -822,12 +820,9 @@ def _placement_within_gpu_scope(
             worker = workers.get(worker_id)
             if worker is None:
                 return False
-            if gpu_indexes:
-                if scope.disallowed_indexes(worker, gpu_type, gpu_indexes):
-                    return False
-            elif not scope.has_devices_on(worker):
-                # An accelerator-free member still has to sit on a worker the
-                # organization holds cards on.
+            # An accelerator-free member still has to sit on a worker the
+            # organization holds cards on.
+            if scope.denied_binding(worker, gpu_type, gpu_indexes):
                 return False
     return True
 

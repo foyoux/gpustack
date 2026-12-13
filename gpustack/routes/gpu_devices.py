@@ -4,13 +4,15 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from gpustack.api.streaming import tenant_streaming
 from gpustack.api.gpu_allocation_visibility import (
+    AllocationView,
     LiveAllocationView,
     allocation_stream_filter,
     allocation_view_applies,
+    assert_visible_or_allocated,
     gpu_device_list_conditions,
     load_allocation_view,
+    load_allocation_view_in_new_session,
 )
-from gpustack.api.tenant import assert_resource_visible
 from gpustack.server.bus import Event, EventType
 from gpustack.server.db import async_session
 from gpustack.server.deps import SessionDep, TenantContextDep
@@ -73,10 +75,7 @@ async def get_gpus(
     if cluster_id:
         fields["cluster_id"] = cluster_id
 
-    view = None
-    if allocation_view_applies(ctx):
-        async with async_session() as session:
-            view = await load_allocation_view(session, ctx)
+    view = await load_allocation_view_in_new_session(ctx)
     extra_conditions = gpu_device_list_conditions(ctx, view)
 
     if params.watch:
@@ -132,6 +131,7 @@ async def get_gpus(
 async def get_gpu(session: SessionDep, ctx: TenantContextDep, id: str):
     model = await GPUDevice.one_by_id(session, id)
     view = await load_allocation_view(session, ctx)
-    if view is None or model is None or not view.gpu_device_visible(model):
-        assert_resource_visible(ctx, model, not_found_message="GPU device not found")
+    assert_visible_or_allocated(
+        ctx, view, model, AllocationView.gpu_device_visible, "GPU device not found"
+    )
     return to_gpu_device_public(model, await _lookup_vram_allocated(model.worker_id))

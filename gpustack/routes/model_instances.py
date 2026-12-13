@@ -29,7 +29,7 @@ from gpustack.api.exceptions import (
     NotFoundException,
 )
 from gpustack.schemas.workers import Worker
-from gpustack.policies.gpu_allocation import load_gpu_scope
+from gpustack.policies.gpu_allocation import load_model_gpu_scope
 from gpustack.schemas.clusters import Cluster
 from gpustack.api.tenant import (
     TenantContext,
@@ -1312,24 +1312,14 @@ async def _assert_placement_in_gpu_scope(session, ctx, model, instance_in) -> No
     bindings = _placement_bindings(instance_in)
     if not bindings:
         return
-    scope = await load_gpu_scope(
-        session,
-        getattr(model, "cluster_id", None),
-        getattr(model, "owner_principal_id", None),
-    )
+    scope = await load_model_gpu_scope(session, model)
     for worker_id, gpu_type, gpu_indexes in bindings:
         worker = await Worker.one_by_id(session, worker_id)
         if worker is None or worker.cluster_id != getattr(model, "cluster_id", None):
             raise BadRequestException(
                 message=f"Worker {worker_id} does not belong to the model's cluster"
             )
-        if not scope.restricted:
-            continue
-        denied = (
-            scope.disallowed_indexes(worker, gpu_type, gpu_indexes)
-            if gpu_indexes
-            else ([] if scope.has_devices_on(worker) else ["*"])
-        )
+        denied = scope.denied_binding(worker, gpu_type, gpu_indexes)
         if denied:
             raise BadRequestException(
                 message=(

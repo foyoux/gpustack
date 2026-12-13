@@ -481,6 +481,11 @@ async def test_worker_list_batches_allocations_for_visible_workers(monkeypatch):
     monkeypatch.setattr(route, "tenant_list_conditions", lambda *args: conditions)
     # The caller holds no GPU allocations.
     monkeypatch.setattr(route, "allocation_view_applies", lambda ctx: False)
+
+    async def no_view(ctx):
+        return None
+
+    monkeypatch.setattr(route, "load_allocation_view_in_new_session", no_view)
     allocations = AsyncMock(
         return_value={1: Allocated(ram=10, vram={}), 2: Allocated(ram=20, vram={})}
     )

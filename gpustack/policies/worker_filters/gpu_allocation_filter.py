@@ -29,16 +29,13 @@ class GPUAllocationFilter(WorkerFilter):
     naming the cards rather than failing later with a resource-fit message.
     """
 
-    def __init__(self, model, session=None, scope: Optional[GPUScope] = None):
+    def __init__(self, model, scope: Optional[GPUScope] = None):
         self._model = model
-        self._session = session
         self._scope = scope
 
-    async def _get_scope(self) -> GPUScope:
+    async def get_scope(self) -> GPUScope:
+        """The model's GPU scope, loaded once unless the caller supplied it."""
         if self._scope is not None:
-            return self._scope
-        if self._session is not None:
-            self._scope = await load_model_gpu_scope(self._session, self._model)
             return self._scope
         from gpustack.server.db import async_session
 
@@ -49,7 +46,7 @@ class GPUAllocationFilter(WorkerFilter):
     async def filter(self, workers: List[Worker]) -> Tuple[List[Worker], List[str]]:
         if not hasattr(self._model, "cluster_id"):
             return workers, []
-        scope = await self._get_scope()
+        scope = await self.get_scope()
         if not scope.restricted:
             return workers, []
         workers = [w for w in workers if w.cluster_id == self._model.cluster_id]
@@ -115,6 +112,6 @@ async def with_gpu_allocation_filter(
         The filters to chain.
     """
     allocation = GPUAllocationFilter(model, scope=scope)
-    if not (await allocation._get_scope()).restricted:
+    if not (await allocation.get_scope()).restricted:
         return filters
     return [allocation, *filters]

@@ -17,10 +17,13 @@ from pydantic import StringConstraints
 
 from gpustack.api.streaming import tenant_streaming
 from gpustack.api.gpu_allocation_visibility import (
+    AllocationView,
     LiveAllocationView,
     allocation_stream_filter,
     allocation_view_applies,
+    assert_visible_or_allocated,
     load_allocation_view,
+    load_allocation_view_in_new_session,
     worker_list_conditions,
 )
 from gpustack.mixins.immutable import allow_immutable_field_update
@@ -300,10 +303,7 @@ async def get_workers(
     # cluster does not expose the owner's workers to the grantee. An Org
     # holding GPU allocations additionally sees the workers carrying its
     # cards, reduced to those cards.
-    view = None
-    if allocation_view_applies(ctx):
-        async with async_session() as session:
-            view = await load_allocation_view(session, ctx)
+    view = await load_allocation_view_in_new_session(ctx)
     extra_conditions = worker_list_conditions(
         tenant_list_conditions(ctx, Worker), view, Worker
     )
@@ -459,8 +459,9 @@ async def get_worker(
 ):
     worker = await Worker.one_by_id(session, id)
     view = await load_allocation_view(session, ctx)
-    if view is None or worker is None or not view.worker_visible(worker):
-        assert_resource_visible(ctx, worker, not_found_message="worker not found")
+    assert_visible_or_allocated(
+        ctx, view, worker, AllocationView.worker_visible, "worker not found"
+    )
     me = user.worker is not None and user.worker.id == worker.id
     public = to_worker_public(worker, me, await _lookup_allocated(worker.id))
     if view is not None:

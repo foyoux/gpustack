@@ -177,7 +177,7 @@ class BenchmarkManager:
         # Benchmarks stopped / deleted after being QUEUED but before the worker
         # started them. Checked right before start, so a queued-then-stopped run
         # is never launched — the queue snapshot alone is racy (the stop can land
-        # between popleft and _start_benchmark).
+        # between taking it off the queue and _start_benchmark).
         self._canceled_ids: Set[int] = set()
         # Ids whose teardown has already run. The watch re-delivers terminal
         # events — every reconnect replays the current rows — and without this
@@ -312,7 +312,7 @@ class BenchmarkManager:
                 }
                 if not await self._update_benchmark_state(benchmark.id, **patch_dict):
                     # Deleted between the PENDING event and this patch. Mark it
-                    # canceled rather than popping it here: the queue is a deque
+                    # canceled rather than removing it here: the queue is
                     # shared with the sync thread, and the existing
                     # `_canceled_ids` guard drops the entry race-safely when the
                     # queue worker reaches it.
@@ -625,7 +625,7 @@ class BenchmarkManager:
         # _enqueue_benchmark append and can drop a just-queued entry. A
         # canceled-while-queued benchmark is instead skipped race-safely by the
         # _canceled_ids guard in _benchmark_queue_worker; the dead entry is
-        # simply discarded when it's popped.
+        # simply discarded when it is taken off the queue.
 
         # Cleanup internal states.
         self._provisioning_processes.pop(benchmark.id, None)

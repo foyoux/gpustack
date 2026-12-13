@@ -28,6 +28,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from gpustack.api.tenant import (
     TenantContext,
+    assert_resource_visible,
     bypass_tenant_filter,
     cluster_scoped_system,
     tenant_stream_filter,
@@ -134,6 +135,33 @@ async def load_allocation_view(
     for worker_id, gpu_type, key in rows:
         view.devices.setdefault(worker_id, set()).add((gpu_type or "", key))
     return view
+
+
+async def load_allocation_view_in_new_session(
+    ctx: Optional[TenantContext],
+) -> Optional[AllocationView]:
+    """:func:`load_allocation_view` for routes without a session at hand;
+    opens one only when the view applies."""
+    if not allocation_view_applies(ctx):
+        return None
+    from gpustack.server.db import async_session
+
+    async with async_session() as session:
+        return await load_allocation_view(session, ctx)
+
+
+def assert_visible_or_allocated(
+    ctx: Optional[TenantContext],
+    view: Optional[AllocationView],
+    resource: Any,
+    visible: Callable[[AllocationView, Any], bool],
+    not_found_message: str,
+) -> None:
+    """Pass when ``resource`` carries the Organization's allocated cards,
+    else apply the plain tenant visibility check."""
+    if view is not None and resource is not None and visible(view, resource):
+        return
+    assert_resource_visible(ctx, resource, not_found_message=not_found_message)
 
 
 def worker_list_conditions(
@@ -339,8 +367,6 @@ def allocation_stream_filter(
     async def predicate(resource: Any) -> bool:
         if base(resource):
             return True
-        if not allocation_view_applies(ctx):
-            return False
         view = await live.get()
         return view is not None and visible(view, resource)
 

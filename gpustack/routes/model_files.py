@@ -8,10 +8,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from gpustack.api.streaming import tenant_streaming
 from gpustack.api.gpu_allocation_visibility import (
+    AllocationView,
     LiveAllocationView,
     allocation_stream_filter,
-    allocation_view_applies,
+    assert_visible_or_allocated,
     load_allocation_view,
+    load_allocation_view_in_new_session,
     worker_list_conditions,
 )
 from gpustack.api.exceptions import (
@@ -114,10 +116,7 @@ async def get_model_files(
 
     # Model files on a worker carrying the Org's allocated cards are listed
     # read-only: they are the platform's downloads the Org deploys from.
-    view = None
-    if allocation_view_applies(ctx):
-        async with async_session() as session:
-            view = await load_allocation_view(session, ctx)
+    view = await load_allocation_view_in_new_session(ctx)
 
     if params.watch:
         filter_func = (
@@ -189,10 +188,13 @@ def search_model_file_filter(data: ModelFile, search: str) -> bool:
 async def get_model_file(session: SessionDep, ctx: TenantContextDep, id: int):
     model_file = await ModelFile.one_by_id(session, id)
     view = await load_allocation_view(session, ctx)
-    if view is None or model_file is None or not view.model_file_visible(model_file):
-        assert_resource_visible(
-            ctx, model_file, not_found_message=f"Model file {id} not found"
-        )
+    assert_visible_or_allocated(
+        ctx,
+        view,
+        model_file,
+        AllocationView.model_file_visible,
+        f"Model file {id} not found",
+    )
     return model_file
 
 
