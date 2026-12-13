@@ -15,11 +15,14 @@ from gpustack.api.exceptions import (
 )
 from gpustack.api.streaming import tenant_streaming
 from gpustack.api.gpu_allocation_visibility import (
+    AllocationView,
     LiveAllocationView,
     allocation_stream_filter,
     allocation_view_applies,
+    assert_visible_or_allocated,
     gpu_device_list_conditions,
     load_allocation_view,
+    load_allocation_view_in_new_session,
 )
 from gpustack.api.tenant import (
     assert_org_owned_writable,
@@ -385,10 +388,7 @@ async def get_gpus(
     fuzzy_fields = {"name": search} if search else {}
     fields = {"cluster_id": cluster_id} if cluster_id else {}
     label_filter_groups = _parse_label_filter_groups(label)
-    view = None
-    if allocation_view_applies(ctx):
-        async with async_session() as session:
-            view = await load_allocation_view(session, ctx)
+    view = await load_allocation_view_in_new_session(ctx)
     extra_conditions = gpu_device_list_conditions(ctx, view)
 
     if params.watch:
@@ -572,8 +572,9 @@ async def update_gpu_labels(
 async def get_gpu(session: SessionDep, ctx: TenantContextDep, id: str):
     device = await GPUDevice.one_by_id(session, id)
     view = await load_allocation_view(session, ctx)
-    if view is None or device is None or not view.gpu_device_visible(device):
-        assert_resource_visible(ctx, device, not_found_message="GPU device not found")
+    assert_visible_or_allocated(
+        ctx, view, device, AllocationView.gpu_device_visible, "GPU device not found"
+    )
     configs_by_worker = await _load_worker_gpu_configs(session, [device.worker_id])
     return to_gpu_device_public(
         device,

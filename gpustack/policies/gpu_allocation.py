@@ -172,6 +172,21 @@ class GPUScope:
             if index not in by_index or not self.allows(worker.id, by_index[index])
         ]
 
+    def denied_binding(
+        self,
+        worker: Worker,
+        gpu_type: Optional[str],
+        indexes: Optional[Iterable[int]],
+    ) -> List:
+        """What this scope refuses of a placement on ``worker``: the refused
+        indexes, or ``["*"]`` when a member without cards sits on a worker the
+        organization holds no card on. Empty when the binding is allowed."""
+        if not self.restricted:
+            return []
+        if indexes:
+            return self.disallowed_indexes(worker, gpu_type, indexes)
+        return [] if self.has_devices_on(worker) else ["*"]
+
     def count_allowed(self, workers: Iterable[Worker]) -> int:
         return sum(len(self.allowed_devices(w)) for w in workers)
 
@@ -241,22 +256,6 @@ async def principal_has_allocation(
         )
     ).first()
     return row is not None
-
-
-async def allocated_cluster_ids(
-    session: AsyncSession, principal_id: Optional[int]
-) -> Set[int]:
-    """Clusters on which ``principal_id`` holds at least one card."""
-    if principal_id is None:
-        return set()
-    rows = (
-        await session.exec(
-            select(GPUAllocation.cluster_id)
-            .where(GPUAllocation.principal_id == principal_id)
-            .distinct()
-        )
-    ).all()
-    return set(rows)
 
 
 def describe_scope(scope: GPUScope, workers: Iterable[Worker]) -> str:

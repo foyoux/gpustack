@@ -18,10 +18,13 @@ from pydantic import StringConstraints
 from gpustack import envs
 from gpustack.api.streaming import tenant_streaming
 from gpustack.api.gpu_allocation_visibility import (
+    AllocationView,
     LiveAllocationView,
     allocation_stream_filter,
     allocation_view_applies,
+    assert_visible_or_allocated,
     load_allocation_view,
+    load_allocation_view_in_new_session,
     worker_list_conditions,
 )
 from gpustack.mixins.immutable import allow_immutable_field_update
@@ -305,10 +308,7 @@ async def get_workers(
     # cluster does not expose the owner's workers to the grantee. An Org
     # holding GPU allocations additionally sees the workers carrying its
     # cards, reduced to those cards.
-    view = None
-    if allocation_view_applies(ctx):
-        async with async_session() as session:
-            view = await load_allocation_view(session, ctx)
+    view = await load_allocation_view_in_new_session(ctx)
     extra_conditions = worker_list_conditions(
         tenant_list_conditions(ctx, Worker), view, Worker
     )
@@ -494,12 +494,12 @@ async def get_worker(
     # Served from WorkerService.get_by_id's 15s-TTL cache (evicted locally on
     # ORM commit); concurrent delete/transfer fills have at most a 15s tail.
     worker = await WorkerService().get_by_id(id)
-    view = None
-    if worker is not None and allocation_view_applies(ctx):
-        async with async_session() as session:
-            view = await load_allocation_view(session, ctx)
-    if view is None or worker is None or not view.worker_visible(worker):
-        assert_resource_visible(ctx, worker, not_found_message="worker not found")
+    view = (
+        await load_allocation_view_in_new_session(ctx) if worker is not None else None
+    )
+    assert_visible_or_allocated(
+        ctx, view, worker, AllocationView.worker_visible, "worker not found"
+    )
     me = user.worker is not None and user.worker.id == worker.id
     cluster_kv_transfer_ifname = None
     if me and worker.deleted_at is None and worker.cluster_id is not None:
