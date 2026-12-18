@@ -84,6 +84,7 @@ from gpustack.server import (
     assistant_tools,
 )
 from gpustack.server.db import get_session
+from tests.utils.gpu_devices import stub_unpartitioned_clusters
 
 _COOKIE = {"Cookie": "gpustack_session=caller-cookie", "X-Organization-Id": "10"}
 _BEARER = {"Authorization": "Bearer caller-key", "X-Organization-Id": "20"}
@@ -94,6 +95,11 @@ _CHAT = {
     "messages": [{"role": "user", "content": "Check my deployment."}],
     "selection": _PROVIDER,
 }
+
+
+@pytest.fixture(autouse=True)
+def _unpartitioned_clusters(monkeypatch):
+    stub_unpartitioned_clusters(monkeypatch)
 
 
 def _tool(tool_name, **arguments):
