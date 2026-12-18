@@ -42,6 +42,7 @@ def mock_evaluation_inventory(monkeypatch, workers):
     monkeypatch.setattr(evaluator, "evaluate_cache", {})
     monkeypatch.setattr(evaluator, "evaluate_model_limiter", evaluator.AsyncLimiter(10))
 
+
 @pytest.fixture(autouse=True)
 def _unpartitioned_clusters(monkeypatch):
     stub_unpartitioned_clusters(monkeypatch)
