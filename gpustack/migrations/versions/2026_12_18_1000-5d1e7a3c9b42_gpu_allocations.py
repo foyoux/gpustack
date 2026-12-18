@@ -3,7 +3,7 @@
 Grant individual accelerator cards of a cluster to an Organization.
 
 Revision ID: 5d1e7a3c9b42
-Revises: 921586f4a09b
+Revises: 4c8a91e2f30b
 Create Date: 2026-12-08 12:00:00.000000
 """
 
