@@ -33,7 +33,6 @@ def _no_gpu_allocation_clusters():
     yield
 
 
-
 def _request(api_key=None):
     request = MagicMock()
     request.state = MagicMock(spec=[])
