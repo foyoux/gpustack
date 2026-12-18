@@ -68,6 +68,8 @@ def _tenant_route_key(
     ):
         return ("owner_principal_id", ctx.current_principal_id)
     return None
+
+
 def _with_live_cluster_guests(
     ctx: TenantContext, visibility: StreamFilter
 ) -> StreamFilter:

@@ -23,7 +23,6 @@ from gpustack.api.gpu_allocation_visibility import (
     allocation_stream_filter,
     allocation_view_applies,
     assert_visible_or_allocated,
-    load_allocation_view,
     load_allocation_view_in_new_session,
     worker_list_conditions,
 )

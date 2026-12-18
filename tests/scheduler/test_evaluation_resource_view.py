@@ -22,6 +22,7 @@ from gpustack.schemas.port_reservations import WorkerPortAvailability
 from gpustack.schemas.workers import CPUInfo, WorkerStateEnum
 from tests.fixtures.workers.fixtures import linux_nvidia_22_H100_80gx8
 from tests.utils.mock import mock_async_session
+from tests.utils.gpu_devices import stub_unpartitioned_clusters
 from tests.utils.model import make_model, new_model_instance
 
 
@@ -40,9 +41,6 @@ def mock_evaluation_inventory(monkeypatch, workers):
     monkeypatch.setattr(evaluator, "cache_instances_in", AsyncMock(return_value=[]))
     monkeypatch.setattr(evaluator, "evaluate_cache", {})
     monkeypatch.setattr(evaluator, "evaluate_model_limiter", evaluator.AsyncLimiter(10))
-
-from tests.utils.gpu_devices import stub_unpartitioned_clusters
-
 
 @pytest.fixture(autouse=True)
 def _unpartitioned_clusters(monkeypatch):

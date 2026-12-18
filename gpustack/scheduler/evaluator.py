@@ -53,7 +53,6 @@ from gpustack.policies.worker_filters.local_path_filter import (
     cached_path_diagnostics,
     reuse_path_checks,
 )
-from gpustack.policies.worker_filters.label_matching_filter import LabelMatchingFilter
 from gpustack.policies.gpu_allocation import load_model_gpu_scope
 from gpustack import envs
 from gpustack.routes.models import validate_model_in

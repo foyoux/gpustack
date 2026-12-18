@@ -1559,6 +1559,17 @@ async def _assert_placement_in_gpu_scope(session, ctx, model, instance_in) -> No
             )
 
 
+async def _assert_updated_placement_in_gpu_scope(
+    session, ctx, model, stored: ModelInstance, instance_in
+) -> None:
+    """Apply :func:`_assert_placement_in_gpu_scope` when an update moves cards."""
+    if not _placement_changed(stored, instance_in):
+        return
+    if model is None:
+        model = await Model.one_by_id(session, stored.model_id)
+    await _assert_placement_in_gpu_scope(session, ctx, model or stored, instance_in)
+
+
 def _validate_local_devices(
     instance: ModelInstance, worker_id: int, workloads: List[ModelInstanceWorkload]
 ) -> None:
@@ -2611,13 +2622,9 @@ async def _update_model_instance(session, ctx, id, model_instance_in):
             legacy=legacy,
             reporting_worker_id=getattr(reporting_worker, "id", None),
         )
-        if _placement_changed(model_instance, model_instance_in):
-            scope_model = model or await Model.one_by_id(
-                session, model_instance.model_id
-            )
-            await _assert_placement_in_gpu_scope(
-                session, ctx, scope_model or model_instance, model_instance_in
-            )
+        await _assert_updated_placement_in_gpu_scope(
+            session, ctx, model, model_instance, model_instance_in
+        )
         if model_instance.group_id and _snapshot_requests_launch(
             model_instance, model_instance_in
         ):
