@@ -3,7 +3,7 @@
 Grant individual accelerator cards of a cluster to an Organization.
 
 Revision ID: 5d1e7a3c9b42
-Revises: 4c8a91e2f30b
+Revises: b6e37a509d24
 Create Date: 2026-12-08 12:00:00.000000
 """
 
@@ -16,7 +16,7 @@ from gpustack.migrations.utils import table_exists
 
 
 revision: str = '5d1e7a3c9b42'
-down_revision: Union[str, None] = '4c8a91e2f30b'
+down_revision: Union[str, None] = 'b6e37a509d24'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
