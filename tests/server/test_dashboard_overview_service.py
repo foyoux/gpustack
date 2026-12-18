@@ -27,6 +27,7 @@ def context(org=None, admin=True, role=OrgRole.OWNER):
         user=SimpleNamespace(id=1, kind=None),
         scoped_cluster_id=None,
         accessible_cluster_ids=[],
+        gpu_allocation_cluster_ids=set(),
     )
 
 

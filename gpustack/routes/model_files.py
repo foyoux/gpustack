@@ -139,9 +139,9 @@ async def get_model_files(
                 not search or search_model_file_filter(data, search)
             )
 
-        visibility_filter = None
+        stream_options = {}
         if view is not None:
-            visibility_filter = allocation_stream_filter(
+            stream_options["visibility_filter"] = allocation_stream_filter(
                 ctx,
                 ModelFile,
                 LiveAllocationView(ctx),
@@ -151,9 +151,9 @@ async def get_model_files(
             tenant_streaming(
                 ModelFile,
                 ctx,
-                visibility_filter=visibility_filter,
                 fields=fields,
                 filter_func=filter_func,
+                **stream_options,
             ),
             media_type="text/event-stream",
         )

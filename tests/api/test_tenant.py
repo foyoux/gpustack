@@ -27,6 +27,13 @@ principals_module._AUTHENTICATED_PRINCIPAL_ID = 9999
 principals_module._AUTHENTICATED_PRINCIPAL_ID_INITIALIZED = True
 
 
+@pytest.fixture(autouse=True)
+def _no_gpu_allocation_clusters():
+    """Run the real allocation lookup: these tests feed its query result."""
+    yield
+
+
+
 def _request(api_key=None):
     request = MagicMock()
     request.state = MagicMock(spec=[])

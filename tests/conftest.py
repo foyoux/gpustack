@@ -103,3 +103,20 @@ def _no_gpu_allocation_holders():
     # fixtures had already restored the originals.
     with patch("gpustack.api.tenant.load_gpu_allocation_holders", no_holders):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _no_gpu_allocation_clusters():
+    """Organizations hold no GPU allocations unless a test says otherwise.
+
+    Resolving an organization member's context looks up the clusters the
+    organization holds cards on; tests running on stub sessions with a fixed
+    sequence of results would otherwise have that lookup consume one of them.
+    Tests of the lookup itself override this fixture.
+    """
+
+    async def no_clusters(session, principal_id):
+        return set()
+
+    with patch("gpustack.api.tenant._gpu_allocation_clusters", no_clusters):
+        yield
