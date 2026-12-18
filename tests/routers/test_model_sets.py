@@ -24,6 +24,12 @@ from gpustack.schemas.model_sets import (
 from gpustack.schemas.models import SourceEnum
 from gpustack.schemas.principals import OrgRole, PrincipalType
 from gpustack.server.db import get_session
+from tests.utils.gpu_devices import stub_unpartitioned_clusters
+
+
+@pytest.fixture(autouse=True)
+def _unpartitioned_clusters(monkeypatch):
+    stub_unpartitioned_clusters(monkeypatch)
 
 
 def make_model_spec(**kwargs):

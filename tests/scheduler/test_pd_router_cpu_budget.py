@@ -33,6 +33,12 @@ from gpustack.schemas.workers import (
     WorkerStateEnum,
     WorkerStatus,
 )
+from tests.utils.gpu_devices import stub_unpartitioned_clusters
+
+
+@pytest.fixture(autouse=True)
+def _unpartitioned_clusters(monkeypatch):
+    stub_unpartitioned_clusters(monkeypatch)
 
 
 def _worker(number=1, cores=2):
